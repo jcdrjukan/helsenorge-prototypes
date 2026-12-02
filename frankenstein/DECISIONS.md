@@ -336,4 +336,9 @@ Follow-up the same day (user "yes and yes"): the Oppsummering section "Forbruksv
 **Decision:** On Bekreft bestilling, an order sent by post or delivered to the door now shows the address and "Telefon" as two separate rows. Before, "Telefon: …" was the last line of the address. Aktive bestillinger and Bestillingshistorikk already do it this way. Pickup orders still show the hentested's phone number inside the hentested block, because that is the location's number, not the user's.
 **Why:** Direct user request.
 
+## 2026-12-02 — Måledata KOLS: a separate branch with a measurement set for patients with KOLS
+**Decision:** New branch `maaledata-kols` (pushed, with its own Netlify site) holds a KOLS version of Måledata. It shows six series: Oksygenmetning, Puls and Temperatur (device), plus Tungpust (daily, 0–3), Slim (daily, 0–3, with yellow/green colour drawn as a diamond marker) and CAT-score (weekly questionnaire, 0–40). Vekt, Blodtrykk and CFS are gone. The Oksygenmetning target band is 88–94 %, an individual KOLS-type target rather than the population 95–100 %. The demo data tells one story: an exacerbation about 10 days ago that shows up across all six panels. Symptom cards and tables show words ("Litt verre", "Lite, gult/grønt") instead of bare numbers. Days off CAT's weekly schedule are not drawn as missing.
+**Alternatives considered:** Keeping mMRC (0–4) as the daily breathlessness measure. It's a grading done at clinic visits, so it was replaced by a daily "som vanlig / verre" question. PEF and Vekt were considered as additions.
+**Why:** The user asked for a branch for patients with KOLS, showing måledata relevant to that group. The six series were the user's choice, from a list based on typical KOLS home monitoring (digital hjemmeoppfølging, TeleCare Nord). Leaving CFS out follows the vault's Måledata note §1.
+
 #helsenorge

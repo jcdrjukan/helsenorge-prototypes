@@ -466,3 +466,7 @@
   margin: 2px 0 0;
   color: var(--core-color-neutral-800, #474745);
 }
+
+/* KOLS (2026-12-02): marker key under the Slim panel. */
+.md-panel__legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 4px 0 0; font: 400 14px/1.4 'Source Sans Pro', sans-serif; color: var(--core-color-neutral-700); }
+.md-card__num--text { font-size: 1.5rem; line-height: 1.2; }

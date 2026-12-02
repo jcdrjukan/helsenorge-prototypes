@@ -29,6 +29,32 @@ export interface MaledataSeries {
   scaleMax?: number;
   /** 90 values, oldest first, most recent last. null = missing that day. */
   values: (number | null)[];
+  /** KOLS (2026-12-02): plain-language meaning of each ordinal level,
+   *  indexed by value − scaleMin. A bare "2" on a symptom scale is
+   *  meaningless (working notes §4), so cards and tables show the words. */
+  levelLabels?: string[];
+  /** KOLS: per-day yes/no qualifier drawn as a different marker shape
+   *  (Slim: discoloured, i.e. yellow/green, sputum). Same indexing as values. */
+  flags?: boolean[];
+  /** Text for a flagged day, e.g. "gult/grønt". */
+  flagLabel?: string;
+  /** KOLS: registered every N days instead of daily (CAT: weekly). Days off
+   *  the schedule aren't "missing" — nothing is expected then. */
+  everyDays?: number;
+  /** With everyDays: the schedule falls on days where offset % everyDays === phase. */
+  phase?: number;
+}
+
+/** Whether a registration was expected `offset` days before today. */
+export function isExpected(s: MaledataSeries, offset: number): boolean {
+  return !s.everyDays || offset % s.everyDays === (s.phase ?? 0);
+}
+
+/** "2 – Mye verre", "1 – Lite, gult/grønt", or just the formatted value. */
+export function describeValue(s: MaledataSeries, v: number, flagged = false): string {
+  const label = s.levelLabels?.[v - (s.scaleMin ?? 0)];
+  const base = label ? `${formatValue(v, s.decimals)} – ${label}` : formatValue(v, s.decimals);
+  return flagged && s.flagLabel ? `${base}, ${s.flagLabel}` : base;
 }
 
 const N = 90;
@@ -41,81 +67,91 @@ function seededRng(seed: number) {
   };
 }
 
-function generate(
-  rnd: () => number,
-  base: number,
-  amp: number,
-  lo: number,
-  hi: number,
-  drift: ((i: number) => number) | null,
-  missingProb: number
-): (number | null)[] {
-  const out: (number | null)[] = [];
-  let v = base;
-  for (let i = 0; i < N; i++) {
-    v = v + (rnd() - 0.5) * amp + (drift ? drift(i) : 0);
-    v = Math.max(lo, Math.min(hi, v));
-    out.push(rnd() < missingProb ? null : v);
-  }
-  return out;
+/** Daily device reading: independent noise around a stable baseline
+ *  (KOLS, 2026-12-02: replaces the random walk, which drifted into the
+ *  clamps and flattened out). */
+function noisy(rnd: () => number, base: number, noise: number, missingProb: number): (number | null)[] {
+  return Array.from({ length: N }, () => {
+    const v = base + (rnd() - 0.5) * noise;
+    return rnd() < missingProb ? null : v;
+  });
 }
 
 // Each series gets its own seed so panels don't visually echo one another.
-const rndVekt = seededRng(7);
 const rndPuls = seededRng(19);
 const rndSpo2 = seededRng(23);
 const rndTemp = seededRng(31);
 const rndPust = seededRng(37);
-const rndCfs = seededRng(41);
+const rndSlim = seededRng(43);
+const rndCat = seededRng(47);
+
+// ─── KOLS demo story (2026-12-02) ───────────────────────────────────
+// One exacerbation peaking ~10 days ago (index 79) and easing off since:
+// oxygen saturation dips below the target band, pulse and temperature
+// rise, breathlessness and sputum get worse and the sputum turns
+// yellow/green, and that week's CAT score jumps. The panels only make
+// sense read together, which is the point of the shared time axis.
+const EPISODE_PEAK = 79;
+function episode(i: number): number {
+  return Math.exp(-((i - EPISODE_PEAK) ** 2) / (2 * 2.5 ** 2));
+}
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+function withEpisode(vals: (number | null)[], size: number, lo: number, hi: number): (number | null)[] {
+  return vals.map((v, i) => (v == null ? null : clamp(v + size * episode(i), lo, hi)));
+}
+/** Daily ordinal symptom score: independent noise around a base, plus the episode. */
+function symptom(rnd: () => number, base: number, noise: number, size: number, max: number, missingProb: number): (number | null)[] {
+  return Array.from({ length: N }, (_, i) => {
+    const v = Math.round(clamp(base + (rnd() - 0.5) * noise + size * episode(i), 0, max));
+    return rnd() < missingProb ? null : v;
+  });
+}
+
+const SLIM_AMOUNT = symptom(rndSlim, 1, 1.2, 1.8, 3, 0.08);
+const SLIM_DISCOLOURED = SLIM_AMOUNT.map((v, i) => v != null && (episode(i) > 0.3 || rndSlim() < 0.04));
+
+// CAT: weekly, on days where offset % 7 === 2 (latest one 2 days ago).
+const CAT_PHASE = 2;
+const CAT_VALUES: (number | null)[] = Array.from({ length: N }, (_, i) => {
+  const offset = N - 1 - i;
+  if (offset % 7 !== CAT_PHASE) return null;
+  if (offset === 51) return null; // one missed week
+  // Weekly score reflects the past week, so the bump lags the daily peak a little.
+  const recentEpisode = Math.max(...[0, 1, 2, 3, 4, 5, 6].map(d => episode(i - d)));
+  return Math.round(clamp(14 + (rndCat() - 0.5) * 4 + 10 * recentEpisode, 0, 40));
+});
 
 export const SERIES: MaledataSeries[] = [
   {
-    id: 'vekt',
-    name: 'Vekt',
-    unit: 'kg',
-    lo: 79,
-    hi: 87,
-    band: [81, 84],
-    decimals: 1,
-    source: 'device',
-    values: generate(rndVekt, 82.3, 0.5, 80, 86.5, i => (i > 75 ? 0.12 : 0), 0.06),
-  },
-  {
-    id: 'sbp',
-    name: 'Blodtrykk',
-    unit: 'mmHg',
-    lo: 105,
-    hi: 175,
-    band: [120, 140],
+    id: 'spo2',
+    name: 'Oksygenmetning',
+    unit: '%',
+    lo: 82,
+    // Headroom above the band top, like the other panels.
+    hi: 99,
+    // Individual, clinician-set target typical for KOLS (lower than the
+    // general-population 95–100 %).
+    band: [88, 94],
     decimals: 0,
     source: 'device',
-    // Filled in from BP_DAYS below (latest systolic reading of each day).
-    values: [],
+    values: withEpisode(noisy(rndSpo2, 92, 2.5, 0.06), -6.5, 82, 99).map(v =>
+      v == null ? null : Math.round(v)
+    ),
   },
   {
     id: 'puls',
     name: 'Puls',
     unit: '/min',
-    lo: 45,
-    hi: 105,
-    band: [55, 90],
+    lo: 50,
+    hi: 118,
+    band: [60, 100],
     decimals: 0,
     source: 'device',
-    values: generate(rndPuls, 72, 6, 50, 100, null, 0.06),
-  },
-  {
-    id: 'spo2',
-    name: 'Oksygenmetning',
-    unit: '%',
-    lo: 86,
-    // Padded above the band's own top (100) so the chart reserves the same
-    // proportion of headroom above its top gridline as the other series —
-    // band[1] sitting exactly at hi left this one with none.
-    hi: 105,
-    band: [92, 100],
-    decimals: 0,
-    source: 'device',
-    values: generate(rndSpo2, 95, 1.5, 88, 99, null, 0.06),
+    values: withEpisode(noisy(rndPuls, 78, 9, 0.06), 26, 50, 118).map(v =>
+      v == null ? null : Math.round(v)
+    ),
   },
   {
     id: 'temp',
@@ -126,47 +162,55 @@ export const SERIES: MaledataSeries[] = [
     band: [36, 37.8],
     decimals: 1,
     source: 'device',
-    values: generate(rndTemp, 36.7, 0.25, 36, 38.6, null, 0.15),
+    values: withEpisode(noisy(rndTemp, 36.7, 0.5, 0.15), 1.5, 35, 39.5),
   },
   {
     id: 'pust',
     name: 'Tungpust',
-    unit: '0–4',
+    unit: '0–3',
     lo: -0.5,
-    // Padded above the top gridline (4) to match the headroom on the other
-    // panels — see the spo2 series above for the same reasoning.
-    hi: 6,
+    hi: 4.5,
     band: null,
     decimals: 0,
     source: 'form',
     ordinal: true,
     scaleMin: 0,
-    scaleMax: 4,
-    values: generate(rndPust, 1, 0.9, 0, 4, i => (i > 78 ? 0.15 : 0), 0.12).map(v =>
-      v == null ? null : Math.round(v)
-    ),
+    scaleMax: 3,
+    levelLabels: ['Som vanlig', 'Litt verre', 'Mye verre', 'Svært mye verre'],
+    values: symptom(rndPust, 0.3, 1.0, 2.6, 3, 0.08),
   },
   {
-    id: 'cfs',
-    name: 'CFS',
-    unit: '1–9',
-    // Same top-headroom treatment as pust above; bottom padded just enough
-    // to keep score 1 off the very bottom edge.
-    lo: 0.5,
-    hi: 12,
+    id: 'slim',
+    name: 'Slim',
+    unit: '0–3',
+    lo: -0.5,
+    hi: 4.5,
     band: null,
     decimals: 0,
     source: 'form',
     ordinal: true,
-    scaleMin: 1,
-    scaleMax: 9,
-    // Clinical Frailty Score is assessed by a clinician, not logged daily
-    // like the other form-registered series — high missingProb reflects
-    // that it's only recorded on the (infrequent) occasions an assessment
-    // actually happens.
-    values: generate(rndCfs, 4, 0.6, 1, 9, i => (i > 78 ? 0.3 : 0), 0.85).map(v =>
-      v == null ? null : Math.round(v)
-    ),
+    scaleMin: 0,
+    scaleMax: 3,
+    levelLabels: ['Ingen', 'Lite', 'Moderat', 'Mye'],
+    flags: SLIM_DISCOLOURED,
+    flagLabel: 'gult/grønt',
+    values: SLIM_AMOUNT,
+  },
+  {
+    id: 'cat',
+    name: 'CAT-score',
+    unit: '0–40',
+    lo: -4,
+    hi: 52,
+    band: null,
+    decimals: 0,
+    source: 'form',
+    ordinal: true,
+    scaleMin: 0,
+    scaleMax: 40,
+    everyDays: 7,
+    phase: CAT_PHASE,
+    values: CAT_VALUES,
   },
 ];
 
@@ -210,7 +254,7 @@ export function latestReading(s: MaledataSeries): LatestReading | null {
   const value = s.values[i] as number;
   const offset = N - 1 - i;
   const outOfRange = !!s.band && (value < s.band[0] || value > s.band[1]);
-  return { value, offset, outOfRange, stale: offset > 2 };
+  return { value, offset, outOfRange, stale: offset > (s.everyDays ?? 1) + 1 };
 }
 
 /** The most recent `days` values for a series, oldest first. */

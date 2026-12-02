@@ -36,7 +36,15 @@ import {
   weekdayDateLabel,
   type BpDay,
   type MaledataSeries,
+  isExpected,
+  describeValue,
+  TOTAL_DAYS,
 } from './data';
+
+/** Slim's discoloured flag for each day in the window, oldest first (KOLS). */
+function windowFlags(s: MaledataSeries, days: number): boolean[] {
+  return (s.flags ?? []).slice(TOTAL_DAYS - days);
+}
 import './style.css';
 
 export interface MaledataProps {
@@ -107,6 +115,16 @@ function LatestCard({ series, onSelect }: LatestCardProps) {
   // "Utenfor" still follows the systolic target band.
   const bp = series.id === 'sbp' ? latestBp() : null;
   const trendText = bp ? bpTrendLabel() : trend && trendLabel(series, trend);
+  // KOLS: symptom scales show their words ("Litt verre"), CAT shows "14 av 40".
+  const flagged = !!series.flags?.[TOTAL_DAYS - 1 - offset];
+  const levelLabel = series.levelLabels?.[value - (series.scaleMin ?? 0)];
+  const cardValue = bp
+    ? formatBp(bp.reading)
+    : levelLabel
+      ? `${levelLabel}${flagged && series.flagLabel ? `, ${series.flagLabel}` : ''}`
+      : series.ordinal
+        ? `${formatValue(value, series.decimals)} av ${series.scaleMax}`
+        : formatValue(value, series.decimals);
   return (
     <button className="md-card" onClick={() => onSelect(series.id)}>
       <span className="md-card__text">
@@ -117,8 +135,8 @@ function LatestCard({ series, onSelect }: LatestCardProps) {
           <span className={`md-card__when${stale ? ' md-card__sub--warn' : ''}`}>{agoLabel(offset)}</span>
         </p>
         <p className="md-card__value">
-          <span className={`md-card__num${outOfRange ? ' md-card__sub--warn' : ''}`}>
-            {bp ? formatBp(bp.reading) : formatValue(value, series.decimals)}
+          <span className={`md-card__num${levelLabel ? ' md-card__num--text' : ''}${outOfRange ? ' md-card__sub--warn' : ''}`}>
+            {cardValue}
           </span>
           {/* No unit after blood pressure on the card (Figma, 2026-10-20). */}
           {series.source !== 'form' && !bp && <>{'\u00A0'}<span className="md-card__unit">{series.unit}</span></>}
@@ -147,8 +165,13 @@ const TABLE_ROWS_PER_PAGE = 14;
 function SeriesTable({ series, days }: SeriesTableProps) {
   const [visibleCount, setVisibleCount] = useState(TABLE_ROWS_PER_PAGE);
   const vals = windowValues(series, days);
+  const flags = windowFlags(series, days);
   // Most recent first — matches how the latest-registration cards read.
-  const rows = vals.map((v, k) => ({ offset: days - 1 - k, value: v })).reverse();
+  // Days off a weekly schedule (CAT) aren't rows at all: nothing was expected.
+  const rows = vals
+    .map((v, k) => ({ offset: days - 1 - k, value: v, flagged: !!flags[k] }))
+    .filter(r => r.value != null || isExpected(series, r.offset))
+    .reverse();
   // A long period (3 months, or a long custom range) can produce far more
   // rows than fit comfortably on screen, so only render a page at a time.
   const shownRows = rows.slice(0, visibleCount);
@@ -165,14 +188,14 @@ function SeriesTable({ series, days }: SeriesTableProps) {
           </TableRow>
         </TableHead>
         <TableBody>
-          {shownRows.map(({ offset, value }) => {
+          {shownRows.map(({ offset, value, flagged }) => {
             const missing = value == null;
             const out = !missing && !!series.band && (value < series.band[0] || value > series.band[1]);
             return (
               <TableRow key={offset} mode={ModeType.compact}>
                 <TableCell mode={ModeType.compact} dataLabel="Dato">{dateLabel(offset)}</TableCell>
                 <TableCell mode={ModeType.compact} dataLabel="Verdi">
-                  {missing ? '–' : series.ordinal ? formatValue(value, series.decimals) : `${formatValue(value, series.decimals)} ${series.unit}`}
+                  {missing ? '–' : series.ordinal ? describeValue(series, value, flagged) : `${formatValue(value, series.decimals)} ${series.unit}`}
                 </TableCell>
                 <TableCell mode={ModeType.compact} dataLabel="Status">{missing ? 'Mangler' : out ? 'Utenfor målområdet' : series.band ? 'I målområdet' : '–'}</TableCell>
               </TableRow>
@@ -439,7 +462,7 @@ function SeriesPanel({ series, days, flashing, tableOpen, onToggleTable, panelRe
     >
       <div className="md-panel__head">
         <p className="md-panel__title">
-          {isBp ? 'Blodtrykk' : series.name} <span className="md-panel__unit">{series.source === 'form' ? `skjema (skala ${series.unit})` : series.unit}</span>
+          {isBp ? 'Blodtrykk' : series.name} <span className="md-panel__unit">{series.source === 'form' ? `${series.everyDays === 7 ? 'ukentlig skjema' : 'skjema'} (skala ${series.unit})` : series.unit}</span>
         </p>
       </div>
 
@@ -485,6 +508,7 @@ function SeriesPanel({ series, days, flashing, tableOpen, onToggleTable, panelRe
             />
           ))}
           {vals.map((v, k) => {
+            if (v == null && !isExpected(series, days - 1 - k)) return null;
             if (v == null) {
               return (
                 <circle
@@ -500,6 +524,16 @@ function SeriesPanel({ series, days, flashing, tableOpen, onToggleTable, panelRe
             }
             const color = isOut(v) ? 'var(--color-notification-graphics-warning)' : 'var(--core-color-blueberry-700)';
             if (series.ordinal) {
+              // KOLS: a flagged day (Slim: yellow/green) is a diamond, not a square —
+              // shape, not colour, carries the difference.
+              if (series.flags?.[TOTAL_DAYS - days + k]) {
+                const d = r * 1.5;
+                const cx = sx(k, days);
+                const cy = sy(v);
+                return (
+                  <polygon key={k} points={`${cx},${cy - d} ${cx + d},${cy} ${cx},${cy + d} ${cx - d},${cy}`} fill={color} />
+                );
+              }
               return (
                 <rect key={k} x={sx(k, days) - r} y={sy(v) - r} width={2 * r} height={2 * r} fill={color} />
               );
@@ -507,6 +541,19 @@ function SeriesPanel({ series, days, flashing, tableOpen, onToggleTable, panelRe
             return <circle key={k} cx={sx(k, days)} cy={sy(v)} r={r} fill={color} />;
           })}
         </svg>
+      )}
+
+      {series.flags && series.flagLabel && (
+        <p className="md-panel__legend">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="7" height="7" fill="var(--core-color-blueberry-700)" />
+          </svg>{' '}
+          Klart/hvitt{'\u2003'}
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+            <polygon points="6,0.5 11.5,6 6,11.5 0.5,6" fill="var(--core-color-blueberry-700)" />
+          </svg>{' '}
+          {series.flagLabel[0].toUpperCase() + series.flagLabel.slice(1)}
+        </p>
       )}
 
       {/* size defaults to ExpanderSize.small */}
@@ -580,14 +627,16 @@ export default function Maledata({ onNavigateHome }: MaledataProps) {
     const rows: (string | number)[][] = [['Måling', 'Dato', 'Verdi', 'Enhet', 'Status']];
     visibleSeries.forEach(s => {
       const vals = windowValues(s, days);
+      const flags = windowFlags(s, days);
       vals.forEach((v, k) => {
         const offset = days - 1 - k;
+        if (v == null && !isExpected(s, offset)) return;
         const missing = v == null;
         const out = !missing && !!s.band && (v < s.band[0] || v > s.band[1]);
         rows.push([
           s.name,
           dateLabel(offset),
-          missing ? '' : formatValue(v, s.decimals),
+          missing ? '' : s.ordinal ? describeValue(s, v, !!flags[k]) : formatValue(v, s.decimals),
           s.unit,
           missing ? 'Mangler' : out ? 'Utenfor målområdet' : s.band ? 'I målområdet' : '',
         ]);
@@ -648,7 +697,7 @@ export default function Maledata({ onNavigateHome }: MaledataProps) {
       <main className="md-page">
         <Title htmlMarkup="h1" appearance="title1">Målinger</Title>
         <p className="md-ingress">
-          Her ser du målingene dine over tid, sammen med målområdene som er satt for deg.
+          Her ser du målingene du registrerer i oppfølgingen av KOLS, sammen med målområdene som er satt for deg.
         </p>
 
         <section>
