@@ -169,17 +169,16 @@ export default function SykdomKritiskInfo() {
                 <Button variant="outline" wrapperClassName="ski-missing-button">
                   <Icon svgIcon={Envelope} size={24} /> Start e-konsultasjon med fastlegen
                 </Button>
+                {(emptyGroup1.length > 0 || emptyGroup2.length > 0) && (
+                  <ExpanderList variant="line" large={false} className="ski-missing-list">
+                    {[...emptyGroup1, ...emptyGroup2].map(cat => (
+                      <ExpanderList.Expander key={cat.id} title={cat.title}>
+                        <p className="ski-expander-desc">{cat.description}</p>
+                      </ExpanderList.Expander>
+                    ))}
+                  </ExpanderList>
+                )}
               </HighlightPanel>
-
-              {(emptyGroup1.length > 0 || emptyGroup2.length > 0) && (
-                <ExpanderList variant="line" large={false}>
-                  {[...emptyGroup1, ...emptyGroup2].map(cat => (
-                    <ExpanderList.Expander key={cat.id} title={cat.title}>
-                      <p className="ski-expander-desc">{cat.description}</p>
-                    </ExpanderList.Expander>
-                  ))}
-                </ExpanderList>
-              )}
             </div>
           </Tabs.Tab>
         </Tabs>
