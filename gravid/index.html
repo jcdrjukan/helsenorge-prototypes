@@ -2451,7 +2451,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
     <div class="info-panel">
     <h2 class="section-h2" style="width:auto;">Nyttig å vite i denne perioden</h2>
     <nav aria-label="Nyttig å vite i denne perioden">
-      <ul class="link-list" role="list">
+      <ul class="link-list" role="list" id="nyttigList">
         <li role="listitem">
           <a class="link-list__item" href="#"><span>Viktige vitaminer og mineraler</span>
             <div class="link-list__chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>
@@ -2875,11 +2875,42 @@ function updateWeek(week) {
   document.getElementById('readMoreText').textContent = 'Les mer om hva som skjer i uke ' + week;
   document.getElementById('readMoreLink').href = 'uke-for-uke.html?uke=' + week;
 
+  // Nyttig å vite i denne perioden
+  updateNyttigList(week);
+
   // Growth chart
   updateGrowthChart(week);
 
   // Svangerskapskontroller
   updateSvangerskapskontroller(week);
+}
+
+// ─── Nyttig å vite i denne perioden ────────────────────────
+// Article titles per svangerskapsuke. Weeks not listed here use the
+// default list.
+const NYTTIG_DEFAULT = ['Viktige vitaminer og mineraler', 'Mat og drikke du bør unngå i graviditeten', 'Snus, røyk og graviditet'];
+const nyttigByWeek = {
+  10: ['Kosthold når du er gravid', 'Kvalme i graviditeten', 'Vanlige plager i graviditeten'],
+  30: ['Sex når du er gravid', 'Fødselen', 'Bekkenledsmerter']
+};
+const NYTTIG_CHEVRON = '<div class="link-list__chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>';
+
+function updateNyttigList(week) {
+  const list = document.getElementById('nyttigList');
+  list.innerHTML = '';
+  (nyttigByWeek[week] || NYTTIG_DEFAULT).forEach(title => {
+    const li = document.createElement('li');
+    li.setAttribute('role', 'listitem');
+    const a = document.createElement('a');
+    a.className = 'link-list__item';
+    a.href = '#';
+    const span = document.createElement('span');
+    span.textContent = title;
+    a.appendChild(span);
+    a.insertAdjacentHTML('beforeend', NYTTIG_CHEVRON);
+    li.appendChild(a);
+    list.appendChild(li);
+  });
 }
 
 // ─── Svangerskapskontroller ────────────────────────────────
