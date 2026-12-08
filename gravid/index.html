@@ -2886,12 +2886,14 @@ function updateWeek(week) {
 }
 
 // ─── Nyttig å vite i denne perioden ────────────────────────
-// Article titles per svangerskapsuke. Weeks not listed here use the
-// default list.
+// Article titles per svangerskapsuke. Each list shows for its week
+// +/- 1 (uke 9–11, uke 29–31). Other weeks use the default list.
 const NYTTIG_DEFAULT = ['Viktige vitaminer og mineraler', 'Mat og drikke du bør unngå i graviditeten', 'Snus, røyk og graviditet'];
+const NYTTIG_UKE_10 = ['Kosthold når du er gravid', 'Kvalme i graviditeten', 'Vanlige plager i graviditeten'];
+const NYTTIG_UKE_30 = ['Sex når du er gravid', 'Fødselen', 'Bekkenledsmerter'];
 const nyttigByWeek = {
-  10: ['Kosthold når du er gravid', 'Kvalme i graviditeten', 'Vanlige plager i graviditeten'],
-  30: ['Sex når du er gravid', 'Fødselen', 'Bekkenledsmerter']
+  9: NYTTIG_UKE_10, 10: NYTTIG_UKE_10, 11: NYTTIG_UKE_10,
+  29: NYTTIG_UKE_30, 30: NYTTIG_UKE_30, 31: NYTTIG_UKE_30
 };
 const NYTTIG_CHEVRON = '<div class="link-list__chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></div>';
 
