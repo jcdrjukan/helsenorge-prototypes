@@ -132,7 +132,7 @@ export const EQUIPMENT: Equipment[] = [
     consumables: [
       { name: 'Slange CPAP m/varmetråd ClimateLine 11 CPAP Airsense 11', quota: '', nextOrderDate: '2026-04-15', lastOrder: '15.01.2026' },
       { name: 'Filter inntak pasient Resmed Air 11 standard [Frp 2 stk/pk]', quota: '', lastOrder: TODAY },
-      { name: 'Maske NIV helmaske AirFit F30i str. S', quota: '', lastOrder: TODAY },
+      { name: 'Helmaske Ventilert AirFit F20 Medium', quota: '', lastOrder: TODAY },
       { name: 'Vannkammer fuktekammer CPAP HumidAir 11', quota: '', lastOrder: '20.11.2025' },
     ],
   },
